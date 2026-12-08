@@ -162,6 +162,12 @@ create policy "expenses_public_collab" on public.expenses
 create policy "expense_splits_public_collab" on public.expense_splits
   for all using (true) with check (true);
 
+-- Explicit PostgreSQL role grants for PostgREST / Supabase API access
+grant usage on schema public to postgres, anon, authenticated, service_role;
+grant all privileges on all tables in schema public to postgres, anon, authenticated, service_role;
+grant all privileges on all sequences in schema public to postgres, anon, authenticated, service_role;
+grant execute on all functions in schema public to postgres, anon, authenticated, service_role;
+
 -- ============================================================================
 -- ATOMIC RPC FUNCTIONS (Concurrency-safe transactions)
 -- ============================================================================
