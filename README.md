@@ -1,6 +1,6 @@
 # TripSplit — Collaborative Group Trip Planner & Smart Expense Settlement
 
-**TripSplit** is a production-ready, multi-user collaborative web application that lets groups plan multi-stop trips with varied travel modes, collaborate with members who join or leave mid-trip, track shared expenses using deterministic fairness rules, and generate an automated end-of-trip financial analysis with debt-simplified settlements.
+**TripSplit** is a production-ready, multi-user collaborative web application that lets groups plan multi-stop trips with varied travel modes, collaborate with members who join or leave mid-trip, track shared expenses using deterministic fairness rules, and generate an automated end-of-trip financial analysis with debt-simplified settlements. Try it: https://tripsplit23.vercel.app
 
 ---
 
