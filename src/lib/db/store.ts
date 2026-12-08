@@ -169,26 +169,47 @@ function assembleLocalBundle(db: LocalDatabase, tripId: string): TripBundle | nu
 export async function getTripBundle(tripId: string): Promise<TripBundle | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseServerClient()!;
-    const [{ data: trip }, { data: members }, { data: stops }, { data: expenses }] =
-      await Promise.all([
-        supabase.from("trips").select("*").eq("id", tripId).maybeSingle(),
-        supabase.from("trip_members").select("*").eq("trip_id", tripId).order("joined_at", { ascending: true }),
-        supabase.from("route_stops").select("*").eq("trip_id", tripId).order("stop_order", { ascending: true }),
-        supabase
-          .from("expenses")
-          .select("*, splits:expense_splits(*)")
-          .eq("trip_id", tripId)
-          .order("expense_date", { ascending: false })
-          .order("created_at", { ascending: false }),
-      ]);
+    const [tripRes, membersRes, stopsRes, expensesRes] = await Promise.all([
+      supabase.from("trips").select("*").eq("id", tripId).maybeSingle(),
+      supabase
+        .from("trip_members")
+        .select("*")
+        .eq("trip_id", tripId)
+        .order("joined_at", { ascending: true }),
+      supabase
+        .from("route_stops")
+        .select("*")
+        .eq("trip_id", tripId)
+        .order("stop_order", { ascending: true }),
+      supabase
+        .from("expenses")
+        .select("*, splits:expense_splits(*)")
+        .eq("trip_id", tripId)
+        .order("expense_date", { ascending: false })
+        .order("created_at", { ascending: false }),
+    ]);
 
+    if (tripRes.error) {
+      throw new Error(`Supabase trips query failed: ${tripRes.error.message}`);
+    }
+    if (membersRes.error) {
+      throw new Error(`Supabase trip_members query failed: ${membersRes.error.message}`);
+    }
+    if (stopsRes.error) {
+      throw new Error(`Supabase route_stops query failed: ${stopsRes.error.message}`);
+    }
+    if (expensesRes.error) {
+      throw new Error(`Supabase expenses query failed: ${expensesRes.error.message}`);
+    }
+
+    const trip = tripRes.data;
     if (!trip) return null;
 
     return {
       trip: trip as Trip,
-      members: (members ?? []) as TripMember[],
-      stops: (stops ?? []) as RouteStop[],
-      expenses: ((expenses ?? []) as Expense[]).map((e) => ({
+      members: (membersRes.data ?? []) as TripMember[],
+      stops: (stopsRes.data ?? []) as RouteStop[],
+      expenses: ((expensesRes.data ?? []) as Expense[]).map((e) => ({
         ...e,
         amount: Number(e.amount),
         splits: (e.splits ?? []).map((s) => ({
@@ -282,15 +303,36 @@ export async function resetDemoTrip(): Promise<TripBundle> {
     }
 
     const demo = buildDemoTripData();
-    await supabase.from("trips").insert(demo.trip);
-    await supabase.from("trip_members").insert(demo.members);
-    await supabase.from("route_stops").insert(demo.stops);
+    const { error: tripInsertErr } = await supabase.from("trips").insert(demo.trip);
+    if (tripInsertErr) {
+      throw new Error(`Failed to insert demo trip: ${tripInsertErr.message}`);
+    }
+    const { error: membersInsertErr } = await supabase.from("trip_members").insert(demo.members);
+    if (membersInsertErr) {
+      throw new Error(`Failed to insert demo members: ${membersInsertErr.message}`);
+    }
+    const { error: stopsInsertErr } = await supabase.from("route_stops").insert(demo.stops);
+    if (stopsInsertErr) {
+      throw new Error(`Failed to insert demo stops: ${stopsInsertErr.message}`);
+    }
     for (const exp of demo.expenses) {
       const { splits, ...rest } = exp;
-      await supabase.from("expenses").insert(rest);
-      await supabase.from("expense_splits").insert(splits);
+      const { error: expErr } = await supabase.from("expenses").insert(rest);
+      if (expErr) {
+        throw new Error(`Failed to insert demo expense: ${expErr.message}`);
+      }
+      const { error: splitErr } = await supabase.from("expense_splits").insert(splits);
+      if (splitErr) {
+        throw new Error(`Failed to insert demo expense splits: ${splitErr.message}`);
+      }
     }
-    return (await getTripBundle(demo.trip.id))!;
+    const bundle = await getTripBundle(demo.trip.id);
+    if (!bundle) {
+      throw new Error(
+        "Demo trip inserted, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return bundle;
   }
 
   return runWithLock(async () => {
@@ -379,7 +421,13 @@ export async function createTrip(input: {
         .eq("stop_order", 1);
     }
 
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
@@ -468,7 +516,13 @@ export async function updateTripStatus(
     const supabase = getSupabaseServerClient()!;
     const { error } = await supabase.from("trips").update({ status }).eq("id", tripId);
     if (error) throw new Error(error.message);
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
@@ -629,7 +683,13 @@ export async function removeTripMember(tripId: string, memberId: string): Promis
       .eq("id", memberId)
       .eq("trip_id", tripId);
     if (error) throw new Error(error.message);
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
@@ -817,7 +877,13 @@ export async function deleteRouteStop(tripId: string, stopId: string): Promise<T
       p_trip_id: tripId,
       p_stop_ids: remainingIds,
     });
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
@@ -852,7 +918,13 @@ export async function reorderRouteStops(
       p_stop_ids: orderedStopIds,
     });
     if (error) throw new Error(error.message);
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
@@ -964,7 +1036,13 @@ export async function deleteExpense(tripId: string, expenseId: string): Promise<
       .eq("id", expenseId)
       .eq("trip_id", tripId);
     if (error) throw new Error(error.message);
-    return (await getTripBundle(tripId))!;
+    const createdBundle = await getTripBundle(tripId);
+    if (!createdBundle) {
+      throw new Error(
+        "Trip created in database, but could not be read back. Verify RLS policies and SUPABASE_SERVICE_ROLE_KEY."
+      );
+    }
+    return createdBundle;
   }
 
   return runWithLock(async () => {
