@@ -292,14 +292,29 @@ export async function launchOrGetDemoTrip(): Promise<TripBundle> {
 export async function resetDemoTrip(): Promise<TripBundle> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseServerClient()!;
-    const { data: existing } = await supabase
+    const { data: existingRows } = await supabase
       .from("trips")
       .select("id")
-      .eq("join_code", DEMO_JOIN_CODE)
-      .maybeSingle();
+      .or(`id.eq.${DEMO_TRIP_ID},join_code.eq.${DEMO_JOIN_CODE}`);
 
-    if (existing) {
-      await supabase.from("trips").delete().eq("id", existing.id);
+    if (existingRows && existingRows.length > 0) {
+      for (const row of existingRows) {
+        // Delete expenses first because expenses/expense_splits reference trip_members with ON DELETE RESTRICT
+        const { error: expDelErr } = await supabase
+          .from("expenses")
+          .delete()
+          .eq("trip_id", row.id);
+        if (expDelErr) {
+          throw new Error(`Failed to clear demo expenses: ${expDelErr.message}`);
+        }
+        const { error: tripDelErr } = await supabase
+          .from("trips")
+          .delete()
+          .eq("id", row.id);
+        if (tripDelErr) {
+          throw new Error(`Failed to clear demo trip: ${tripDelErr.message}`);
+        }
+      }
     }
 
     const demo = buildDemoTripData();
