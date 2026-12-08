@@ -168,17 +168,25 @@ export function ExpenseModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="expense-modal-title"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+    >
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6">
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Add Shared Expense</h2>
+            <h2 id="expense-modal-title" className="text-lg font-bold text-slate-900">
+              Add Shared Expense
+            </h2>
             <p className="text-xs text-slate-500">
               Deterministic penny-exact splits with automatic late-joiner & early-leaver filtering.
             </p>
           </div>
           <button
             type="button"
+            aria-label="Close expense modal"
             onClick={onClose}
             className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >

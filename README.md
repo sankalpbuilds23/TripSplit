@@ -4,6 +4,23 @@
 
 ---
 
+## 0. Chosen Vertical & Assumptions Made
+
+- **Chosen Challenge Vertical:** **TripSplit** (Collaborative Group Trip Planner with Multi-Stop Routes and Smart Expense Settlement).
+- **How the Solution Works:**
+  1. **Plan:** A Trip Admin creates a trip (or launches the pre-filled **Rajasthan Trip** demo) and invites friends via a 6-character join code or `/join/[code]` link.
+  2. **Collaborate:** Group members insert intermediate stops anywhere along the route, reorder stops, select travel modes per segment, and inspect the live Leaflet route map.
+  3. **Track:** Anyone logs shared or upfront-fixed expenses in ≤2 taps; the deterministic eligibility engine auto-filters late joiners and early leavers by expense date while showing live running balances across all connected browsers via Supabase Realtime (or SSE in local mode).
+  4. **Settle:** Closing the trip renders KPI cards, category/day/member charts, and a greedy min-cash-flow settlement plan with CSV export and WhatsApp-ready summary copy.
+- **Assumptions Made:**
+  1. **Single Base Currency per Trip:** All expenses in a trip are recorded in the trip's `base_currency` and stored as integer minor units (`paise`/`cents`) to eliminate floating-point drift.
+  2. **Date-Level Membership Eligibility:** Member join (`joined_at`) and exit (`left_at`) boundaries are normalized to `YYYY-MM-DD` calendar dates so a member who joins on Day 4 participates in all Day 4+ expenses (and Admins can override manually or backdate `joined_at` anytime).
+  3. **Single Payer per Expense:** Each expense has one primary payer and any subset of split participants (equal or exact minor-unit amounts).
+  4. **Deterministic Financial Execution:** Financial calculations never invoke an LLM; optional `GEMINI_API_KEY` / `OPENAI_API_KEY` is strictly isolated to local food & sightseeing suggestions with curated offline fallbacks.
+  5. **Frictionless Onboarding:** Evaluators and travelers can collaborate immediately via Guest Name + Join Code (persisted in session/local storage tied to database member records) or optional Supabase Email Magic Link / Google Auth.
+
+---
+
 ## 1. Project Overview & Live Architecture
 
 Real group trips are rarely simple A-to-B journeys with a static group:
